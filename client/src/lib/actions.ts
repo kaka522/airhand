@@ -17,6 +17,22 @@ let pending: Session | null = null;
  */
 export interface OpenOptions {
   pairing?: string | null;
+  /**
+   * 局域网发现的电脑用的中转（见 lib/api.ts 的 LanPeer）：和现在的中转不一样时先换过去。
+   * 控制码只在分配它的那个中转上有意义，所以必须先换再连
+   */
+  relay?: string;
+  fingerprint?: string;
+}
+
+/** 连之前换中转（局域网发现的电脑）：失败时不连，把问题显示出来 */
+async function switchRelay(server: string, fingerprint: string): Promise<boolean> {
+  const settings = api.serverSettings;
+  if (!settings) return false;
+  const now = await api.appInfo();
+  if (now.server === server) return true;
+  await settings.set(server, fingerprint);
+  return true;
 }
 
 /**
@@ -38,6 +54,15 @@ export async function openSession(code: string, settings: QualitySettings, opts:
   if (!st.draft) store.newTab();
   if (store.get().draft?.busy) return;
   store.patchDraft({ digits: code.split(""), busy: true, error: null, terminal: false });
+  // 局域网发现的电脑：它的控制码只在它用的那个中转上有效，先换过去
+  if (opts.relay) {
+    try {
+      await switchRelay(opts.relay, opts.fingerprint ?? "");
+    } catch (e) {
+      store.patchDraft({ busy: false, error: toProblem(e) });
+      return;
+    }
+  }
   // 我的设备里有：带着上次的重连凭证连（对方不在线时等它上线，而不是报错），连上之前就显示它的名字；
   // 只认记着的对方公钥（带着配对码时认配对码，连上之后记下对方现在的公钥）
   const saved = st.devices.find((d) => d.code === code);

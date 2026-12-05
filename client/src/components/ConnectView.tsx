@@ -2,7 +2,7 @@
 //
 // 输入的内容放在 store 里（Draft），切到别的标签再回来时还在。
 import { useEffect, useRef, useState } from "react";
-import type { SavedDevice } from "../lib/api";
+import { api, type LanPeer, type SavedDevice } from "../lib/api";
 import { fmtCode, forgetDevice, openSession, openTerminal, renameDevice, resetDraft, restoreDevice } from "../lib/actions";
 import { deviceTitle, matchDevice, relativeTime } from "../lib/devices";
 import { getLang, useT } from "../lib/i18n";
@@ -251,6 +251,20 @@ export function ConnectView() {
           </div>
         </section>
 
+        <NearbyDevices
+          disabled={busy || !online}
+          onOpen={(p) => {
+            const code = p.code === null ? null : String(p.code).padStart(6, "0");
+            if (!code) return;
+            store.patchDraft({ digits: code.split(""), error: null });
+            void openSession(code, presetSettings(preset, codec), {
+              pairing: pairingReady ? pairing : null,
+              relay: p.relay,
+              fingerprint: p.fingerprint,
+            });
+          }}
+        />
+
         <MyDevices onOpen={openDevice} onTerminal={(d) => void openTerminal(d.code)} disabled={busy || !online} />
       </div>
     </div>
@@ -259,6 +273,71 @@ export function ConnectView() {
 
 /** 超过这么多台时显示搜索框 */
 const SEARCH_FROM = 7;
+
+/**
+ * 附近的电脑：同一个网段里的 Airhand 会广播自己（见 src-tauri/src/lan.rs），
+ * 不用手输控制码，点一下就连（用对方用的那个中转）。网页版没有这个能力
+ */
+function NearbyDevices({ onOpen, disabled }: { onOpen: (p: LanPeer) => void; disabled: boolean }) {
+  const t = useT();
+  const lan = api.lan;
+  const [peers, setPeers] = useState<LanPeer[] | null>(null);
+
+  useEffect(() => {
+    if (!lan) return;
+    let alive = true;
+    const tick = () =>
+      void lan
+        .scan()
+        .then((p) => {
+          if (alive) setPeers(p.filter((x) => x.code !== null));
+        })
+        .catch(() => {});
+    tick();
+    const timer = window.setInterval(tick, 15000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [lan]);
+
+  // 没有这个能力、或者附近没有别的电脑：整块不显示
+  if (!lan || !peers || peers.length === 0) return null;
+
+  return (
+    <section className="nt-devices">
+      <div className="section-title">
+        <span>
+          <IconMonitor size={14} />
+          {t("lan.title")}
+          <span className="count">{peers.length}</span>
+        </span>
+        <span className="small">{t("lan.hint")}</span>
+      </div>
+      <div className="device-list">
+        {peers.map((p) => (
+          <div
+            key={p.ip}
+            role="button"
+            tabIndex={0}
+            className={`device-item ${disabled ? "disabled" : ""}`}
+            title={`${p.name} · ${p.ip}`}
+            onClick={() => !disabled && onOpen(p)}
+            onKeyDown={(e) => e.key === "Enter" && !disabled && onOpen(p)}
+          >
+            <span className="avatar">{p.name.slice(0, 1).toUpperCase()}</span>
+            <span className="device-meta">
+              <span className="device-name">{p.name}</span>
+              <span className="device-sub">
+                {p.code === null ? "" : fmtCode(String(p.code).padStart(6, "0"))} · {p.ip}
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** 我的设备：连接过的电脑，最近连过的在前面。点一下就连；可以重命名、移除（能撤销） */
 function MyDevices({

@@ -21,7 +21,10 @@ use windows::Win32::Security::{
     TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ALL_ACCESS, TOKEN_ASSIGN_PRIMARY,
     TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary, TokenSessionId,
 };
-use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
+use windows::Win32::System::RemoteDesktop::{
+    WTSEnumerateSessionsW, WTSFreeMemory, WTSGetActiveConsoleSessionId, WTS_CONNECTSTATE_CLASS,
+    WTS_SESSION_INFOW,
+};
 use windows::Win32::System::Services::{
     RegisterServiceCtrlHandlerExW, SERVICE_ACCEPT_SESSIONCHANGE, SERVICE_ACCEPT_SHUTDOWN,
     SERVICE_ACCEPT_STOP, SERVICE_CONTROL_INTERROGATE, SERVICE_CONTROL_SESSIONCHANGE,
@@ -206,13 +209,49 @@ impl Agent {
 
 const NO_SESSION: u32 = 0xFFFF_FFFF;
 
+/// 该把被控端放进哪个会话。
+///
+/// `WTSGetActiveConsoleSessionId` 只认"控制台"（接显示器的那一个）：走远程桌面登录时，
+/// 控制台会话（session 1）里可能根本没人，用户其实在 RDP 会话里。
+/// 那样被控端（连带托盘图标、控制码、局域网发现）会跑到看不见的地方去。
+/// 优先挑真正有人在前台操作的会话，都没有再退回控制台会话。
+fn user_session() -> u32 {
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    unsafe {
+        let mut list: *mut WTS_SESSION_INFOW = std::ptr::null_mut();
+        let mut count = 0u32;
+        if WTSEnumerateSessionsW(None, 0, 1, &mut list, &mut count).is_err() || list.is_null() {
+            return console;
+        }
+        // WTSActive = 0（有人登录并在用）、WTSConnected = 1
+        let (mut active, mut connected) = (None, None);
+        for i in 0..count as usize {
+            let s = &*list.add(i);
+            if s.SessionId == 0 {
+                continue;
+            }
+            match s.State {
+                WTS_CONNECTSTATE_CLASS(0) if active.is_none() => active = Some(s.SessionId),
+                WTS_CONNECTSTATE_CLASS(1) if connected.is_none() => connected = Some(s.SessionId),
+                _ => {}
+            }
+        }
+        WTSFreeMemory(list as _);
+        match (active, connected) {
+            (Some(id), _) => id,
+            (None, Some(id)) => id,
+            _ => console,
+        }
+    }
+}
+
 fn supervise(stop: &Owned, session_changed: &Owned) {
     let mut agent: Option<Agent> = None;
     let mut backoff = Duration::from_secs(1);
     let mut next_try = Instant::now();
     loop {
         // 0xFFFFFFFF：正在切换会话；会话 0 不能显示界面
-        let console = unsafe { WTSGetActiveConsoleSessionId() };
+        let console = user_session();
         if let Some(a) = &agent {
             if a.exited() {
                 let ran = a.started.elapsed();

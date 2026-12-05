@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Backend, PopoutFrames, SavedDevice, ServerConfig, ServerSettings, UpdateStatus, Updates, WindowFrame } from "../api";
+import type { Backend, LanDiscovery, LanPeer, LanStatus, PopoutFrames, SavedDevice, ServerConfig, ServerSettings, UpdateStatus, Updates, WindowFrame } from "../api";
 import { ConsoleLink } from "../console";
 import type { Lang } from "../i18n";
 
@@ -61,12 +61,19 @@ const serverSettings: ServerSettings = {
   set: (server, fingerprint) => invoke<ServerConfig>("set_server_config", { server, fingerprint }),
 };
 
+/** 局域网发现（见 src-tauri/src/lan.rs）：同一个网段里的电脑广播自己，控制台里直接点就能连 */
+const lan: LanDiscovery = {
+  status: () => invoke<LanStatus>("lan_status"),
+  scan: () => invoke<LanPeer[]>("lan_scan"),
+};
+
 class DesktopConsole extends ConsoleLink implements Backend {
   readonly kind = "desktop" as const;
   readonly frame = windowFrame();
   readonly popouts = popoutFrames;
   readonly updates = updates;
   readonly serverSettings = serverSettings;
+  readonly lan = lan;
 
   constructor() {
     super(() => invoke<string>("console_url"));

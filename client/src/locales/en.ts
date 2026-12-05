@@ -121,6 +121,8 @@ const en: Record<MsgKey, Msg> = {
   "connect.terminal": "Terminal",
   "connect.terminalTip": "Open a command-line terminal on the remote computer, without the screen (for running programs like claude, codex or pi)",
 
+  "lan.title": "Nearby computers",
+  "lan.hint": "On the same local network. Click one to connect",
   "devices.title": "My devices",
   "devices.hint": "Computers you connect to are saved here. Click one to connect",
   "devices.hintWeb": "Not saved in the web console: cleared when the page reloads",

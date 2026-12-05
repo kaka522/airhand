@@ -129,6 +129,8 @@ export default {
   "connect.terminalTip": "不传画面，只在对方电脑上开一个命令行终端（适合运行 claude、codex、pi 这类程序）",
 
   // 我的设备（新建连接页）
+  "lan.title": "附近的电脑",
+  "lan.hint": "同一个局域网里，点一下直接连",
   "devices.title": "我的设备",
   "devices.hint": "连接过的电脑自动保存在这里，点一下就连",
   "devices.hintWeb": "网页版不保存，刷新页面后清空",

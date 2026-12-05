@@ -205,6 +205,8 @@ impl HostService {
             changed
         });
         let gate = DesktopGate::load(hub.clone());
+        // 局域网：连不上中转时自己开一个（见 crate::lan）
+        crate::lan::start(hub.clone());
         let (cmd, rx) = mpsc::unbounded_channel();
         let task = tauri::async_runtime::spawn(run(hub, gate.clone(), code, rx));
         Self {

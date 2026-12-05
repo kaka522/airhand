@@ -15,3 +15,6 @@ web/.env
 # （写成 /data/ 只匹配根目录这一个；android 里有个同名的 data 包，不能用不带斜杠开头的 data/）
 /data/
 /web/data/
+
+# 随客户端一起分发的 Windows 中转程序，构建产物不入库
+client/src-tauri/airhand-server.exe

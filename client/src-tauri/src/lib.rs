@@ -24,6 +24,7 @@ mod clipfiles;
 mod config;
 mod console;
 mod devices;
+mod lan;
 #[cfg(test)]
 mod e2e;
 mod ephemeral;
@@ -427,6 +428,15 @@ pub(crate) fn on_menu(app: &AppHandle, id: &str) {
                 h.send(cmd);
             }
         }
+        "lan_toggle" => {
+            // 勾选项被点击时系统会自动翻转勾选状态：按配置文件里记着的取反（多进程可能同时改）
+            let on = !crate::config::lan_enabled();
+            if let Err(e) = crate::config::save_lan(on) {
+                tracing::warn!("can't save the LAN setting: {e:#}");
+            }
+            // 后台线程每半秒看一次开关，这里只需要把菜单重建一下
+            app.state::<AppState>().hub.send_modify(|_| {});
+        }
         "lock_on_end" => {
             let state = app.state::<AppState>();
             let current = state.hub.borrow().host.lock_on_end;
@@ -718,6 +728,20 @@ async fn set_server_config(
     server_config().await
 }
 
+/// 局域网：现在的状态和"附近的电脑"（见 [`lan`]）
+#[tauri::command]
+async fn lan_status() -> lan::LanStatus {
+    lan::status()
+}
+
+/// 局域网：听 1.5 秒广播，返回附近的电脑（控制台里点"搜索"时调用）
+#[tauri::command]
+async fn lan_scan() -> Vec<lan::Peer> {
+    tauri::async_runtime::spawn_blocking(lan::scan)
+        .await
+        .unwrap_or_default()
+}
+
 /// 控制台切换界面语言
 #[tauri::command]
 fn set_language(app: AppHandle, lang: Lang) {
@@ -956,6 +980,8 @@ pub fn run() {
             devices_save,
             server_config,
             set_server_config,
+            lan_status,
+            lan_scan,
             update_status,
             update_check,
             update_install,

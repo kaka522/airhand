@@ -217,6 +217,19 @@ fn build_menu(app: &AppHandle, st: &AppStatus) -> tauri::Result<Menu<Wry>> {
             None::<&str>,
         )?)?;
     }
+    // 发现局域网（默认关）：打开后才在同网段里互相广播、自动选一台当中转，
+    // 关着的时候就是普通远程控制，只连配置里的中转服务器
+    menu.append(&CheckMenuItem::with_id(
+        app,
+        "lan_toggle",
+        tr!(
+            "发现局域网（自动用局域网中转）",
+            "Discover LAN (use the local relay)"
+        ),
+        true,
+        crate::config::lan_enabled(),
+        None::<&str>,
+    )?)?;
     // 远程控制时暂停隔空投送（macOS，见 crate::awdl）：本机被控制、控制别人都算
     #[cfg(target_os = "macos")]
     awdl_items(app, &menu)?;

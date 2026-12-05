@@ -1175,6 +1175,37 @@ fn prevent_sleep_note() -> String {
     )
 }
 
+/// 局域网发现开着吗（托盘菜单"发现局域网"里切换的）。默认关：
+/// 只有用户自己点开，才会广播、才会自动选一台机器当本地中转
+pub fn lan_enabled() -> bool {
+    let Some(p) = path() else { return false };
+    let Ok(text) = std::fs::read_to_string(p) else {
+        return false;
+    };
+    let Ok(doc) = text.parse::<DocumentMut>() else {
+        return false;
+    };
+    doc.get("lan")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+/// 保存"发现局域网"
+pub fn save_lan(on: bool) -> Result<()> {
+    edit(|doc| {
+        put_setting(doc, "lan", toml_edit::value(on), lan_note);
+        Ok(())
+    })
+}
+
+/// `lan` 前面的说明
+fn lan_note() -> String {
+    tr!(
+        "# 发现局域网：打开后在本网段里互相广播、自动选一台电脑当中转，附近的电脑会出现在控制台的\"连接到远程电脑\"里；关掉就跟普通远程控制一样只连配置里的中转服务器。在托盘图标的右键菜单\"发现局域网\"里切换时记下\n",
+        "# LAN discovery: while on, computers on the same subnet find each other by broadcast and one of them runs the local relay; nearby computers show up in the console's \"Connect to a remote computer\". While off it behaves like plain remote control over the server below. Saved when you switch \"Discover LAN\" in the tray icon's menu\n"
+    )
+}
+
 /// 保存"远程控制时暂停隔空投送"（菜单栏图标的菜单里切换的，macOS）
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn save_pause_awdl(on: bool) -> Result<()> {

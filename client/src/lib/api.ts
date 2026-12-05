@@ -170,6 +170,36 @@ export interface ServerSettings {
   set(server: string, fingerprint: string): Promise<ServerConfig>;
 }
 
+/** 局域网里的一台电脑（与 Rust 的 lan::Peer 对应，见 src-tauri/src/lan.rs） */
+export interface LanPeer {
+  /** 它的局域网地址 */
+  ip: string;
+  /** 它用的中转 host:port */
+  relay: string;
+  /** 中转的证书指纹（64 位小写十六进制），"" = 不校验 */
+  fingerprint: string;
+  /** 设备名 */
+  name: string;
+  /** 它的控制码（还没连上中转时没有） */
+  code: number | null;
+}
+
+/** 局域网状态（lan::LanStatus） */
+export interface LanStatus {
+  /** 现在是不是走的局域网中转 */
+  on: boolean;
+  /** 本机当中转时的地址 */
+  relay: string;
+  peers: LanPeer[];
+}
+
+/** 局域网发现（只有桌面版）：同一个网段里的电脑会广播自己的控制码，不用手输 */
+export interface LanDiscovery {
+  status(): Promise<LanStatus>;
+  /** 听 1.5 秒广播，返回附近的电脑 */
+  scan(): Promise<LanPeer[]>;
+}
+
 /** 更新通道（与 Rust 的 update::Channel 对应）：正式版（默认）/ 也升级到预发布版（-rc.N） */
 export type UpdateChannel = "stable" | "prerelease";
 
@@ -589,6 +619,8 @@ export interface Backend {
   readonly updates?: Updates;
   /** 改中转服务器的设置（只有桌面版） */
   readonly serverSettings?: ServerSettings;
+  /** 局域网发现（只有桌面版） */
+  readonly lan?: LanDiscovery;
 }
 
 /** 无边框窗口的操作。拖动和双击最大化由 Tauri 按 data-tauri-drag-region 处理 */
